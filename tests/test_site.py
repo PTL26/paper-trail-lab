@@ -116,7 +116,8 @@ def test_arena_page(tmp_path):
 def test_corrections_page(tmp_path):
     out = assemble(tmp_path)
     html = (out / "corrections" / "index.html").read_text(encoding="utf-8")
-    assert "<h1>Corrections</h1>" in html and "No corrections yet." in html
+    assert "<h1>Corrections</h1>" in html and "No corrections yet." not in html
+    assert "2026-11-30 — Day 1 failure and pilot billing tier" in html
     assert "past committed decisions are never edited" in html
     for h in re.findall(r'href="(\.\./[^"]*)"', html):
         assert (out / "corrections" / h / "index.html").resolve().is_file(), h

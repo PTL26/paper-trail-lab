@@ -68,7 +68,23 @@ footer { margin-top: 48px; padding-top: 16px; border-top: 1px solid var(--line);
   <h1>Corrections</h1>
   <p class="lede">Errors in our tests, data or pages are listed here with the date, what changed and why;
     past committed decisions are never edited.</p>
-  <p class="placeholder">No corrections yet.</p>
+  <div class="cards">
+    <article class="card" id="2026-11-30">
+      <h3>2026-11-30 — Day 1 failure and pilot billing tier</h3>
+      <p>On 23 Nov, the first scored day, TradingAgents produced decisions for about 2 of
+        10 stocks; the rest failed after API retries ran out. Under section 10 of the
+        pre-registration this is a failed day: A counts as holding cash on every stock
+        that day. It was committed on time, so it stands; no rerun. That uses 1 of the
+        5 failed days allowed before A's verdict becomes INCONCLUSIVE.</p>
+      <p>Most likely cause: the pilot (16–20 Nov) and day 1 ran on free-tier quota, not
+        the paid tier that section 3 requires. The Gemini billing account needed prepaid
+        credit that was not set up; it was added on 25 Nov. Every scored day from
+        24 Nov on appears to have completed 10 of 10.</p>
+      <p>Evidence: public sizes of A's encrypted memory file per day (about 3.4 KB added
+        on 23 Nov vs 14.8–15.5 KB on 24, 25 and 27 Nov). The exact counts will be
+        confirmed from the ledger at the end of the test.</p>
+    </article>
+  </div>
 
   <p class="signup" id="signup"><a class="button" href="https://papertraillab.substack.com/subscribe" rel="noopener">Get updates by email — free</a></p>
 
