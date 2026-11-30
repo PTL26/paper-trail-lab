@@ -79,3 +79,14 @@ def test_deadline_check_runs_only_after_a_push():
     text = DAILY.read_text()
     assert 'echo "pushed=true" >> "$GITHUB_OUTPUT"' in text
     assert "if: steps.commit.outputs.pushed == 'true'" in text
+
+
+def test_alarm_is_the_last_step_and_cannot_gate_the_commit_or_deadline():
+    text = DAILY.read_text()
+    steps = text.split("      - ")
+    names = [s.split("\n")[0] for s in steps]
+    assert names[-1].startswith("name: Alarm if A failed any stock")
+    assert "if: ${{ !cancelled() && steps.run.outputs.day != '' }}" in steps[-1]
+    assert "arena.run alarm" in steps[-1] and "git " not in steps[-1]
+    assert "ARENA_AGE_KEY: ${{ secrets.ARENA_AGE_KEY }}" in steps[-1]
+    assert text.index("Commit and push") < text.index("Pushed before the next open?") < text.index("arena.run alarm")

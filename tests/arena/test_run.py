@@ -47,7 +47,8 @@ def test_writes_only_encrypted_state_and_plain_hashes(repo):
     data = root / "arena-data" / "pilot"
     files = sorted(str(p.relative_to(data)) for p in data.rglob("*") if p.is_file())
     assert files == ["decisions/2026-11-30.json.age", "decisions/2026-11-30.json.sha256", "ledger.head",
-                     "ledger.jsonl.age", "memory/trading_memory.md.age"]
+                     "ledger.jsonl.age", "memory/trading_memory.md.age", "status.jsonl.age",
+                     "status.jsonl.sha256"]
     for p in data.rglob("*.age"):
         assert p.read_bytes().startswith(b"age-encryption.org/v1\n") and b"Buy" not in p.read_bytes()
     plain = decrypt_bytes((data / "decisions/2026-11-30.json.age").read_bytes(), secret)
@@ -212,3 +213,106 @@ def test_committed_windows():
     cfg = json.loads((Path(runmod.__file__).parent / "config.json").read_text())
     assert cfg["pilot_window"] == ["2026-11-16", "2026-11-20"]
     assert cfg["scored_window"] == ["2026-11-23", "2027-02-22"] and cfg["scored_enabled"] is True
+
+
+from arena import status as statusmod  # noqa: E402
+
+
+class FlakyA:
+    id = "A"
+
+    def decide(self, tickers, as_of, prices):
+        return [Decision("A", tickers[0], as_of, label="Buy", diagnostics={"retries": 2, "gave_up": 0}),
+                *[Decision("A", t, as_of, error="ChatGoogleGenerativeAIError",
+                           diagnostics={"retries": 3, "gave_up": 1}) for t in tickers[1:]]]
+
+
+def alarm(root, day=DAY):
+    return runmod.main(["alarm", "--repo-root", str(root), "--day", day.isoformat(), "--phase", "pilot"])
+
+
+def _no_digits_after_day(text):
+    import re
+    return not re.search(r"\d", re.sub(r"2026-11-30|sha256 [0-9a-f]{64}", "", text))
+
+
+def test_status_is_encrypted_counts_and_clean_day_is_green(repo, tmp_path, monkeypatch, capsys):
+    root, secret = repo
+    monkeypatch.setenv("GITHUB_STEP_SUMMARY", str(tmp_path / "s.md"))
+    assert run(root) == 0
+    data = root / "arena-data" / "pilot"
+    blob = (data / "status.jsonl.age").read_bytes()
+    assert blob.startswith(b"age-encryption.org/v1\n") and b"decided" not in blob
+    rows = statusmod.read_rows(data, secret)
+    assert [{k: v for k, v in r.items() if k not in ("nonce", "usd")} for r in rows] == \
+        [{"day": "2026-11-30", "decided": 2, "failed": 0, "retries": 0, "gave_up": 0}]
+    assert len(rows[0]["nonce"]) == 32
+    assert alarm(root) == 0
+    out = capsys.readouterr().out + (tmp_path / "s.md").read_text()
+    assert "decided" not in out and "failed 0" not in out and "$" not in out
+    assert _no_digits_after_day(out)
+
+
+def test_failed_stock_keeps_the_run_green_and_turns_the_alarm_red_without_counts(repo, tmp_path, monkeypatch,
+                                                                               capsys):
+    root, secret = repo
+    monkeypatch.setenv("GITHUB_STEP_SUMMARY", str(tmp_path / "s.md"))
+    monkeypatch.setattr(runmod, "build_agent_a", lambda cfg, workdir, memory_path, usage, diag: FlakyA())
+    assert run(root) == 0  # the run stays green, so the commit step still runs
+    data = root / "arena-data" / "pilot"
+    assert (data / "decisions" / "2026-11-30.json.sha256").exists()
+    row = statusmod.read_rows(data, secret)[0]
+    assert (row["decided"], row["failed"], row["retries"], row["gave_up"]) == (1, 1, 5, 1)
+    assert alarm(root) == 1
+    out = capsys.readouterr().out
+    summary = (tmp_path / "s.md").read_text()
+    assert statusmod.ALERT in out and statusmod.ALERT in summary
+    assert _no_digits_after_day(out) and _no_digits_after_day(summary)
+
+
+def test_alarm_is_quiet_without_a_run_and_red_when_status_is_missing_bad_or_unreadable(repo, monkeypatch):
+    root, _ = repo
+    assert alarm(root) == 0
+    assert run(root) == 0
+    data = root / "arena-data" / "pilot"
+    side = (data / "status.jsonl.sha256").read_text()
+    (data / "status.jsonl.sha256").write_text("0" * 64 + "  status.jsonl\n")
+    assert alarm(root) == 1
+    (data / "status.jsonl.sha256").write_text(side)
+    assert alarm(root) == 0
+    monkeypatch.delenv("ARENA_AGE_KEY")
+    assert alarm(root) == 1
+    monkeypatch.setenv("ARENA_AGE_KEY", generate_identity()[0])
+    assert alarm(root) == 1
+    (data / "status.jsonl.age").unlink()
+    (data / "status.jsonl.sha256").unlink()
+
+
+def test_status_write_failure_never_fails_the_run_or_rewrites_history(repo):
+    root, secret = repo
+    data = root / "arena-data" / "pilot"
+    data.mkdir(parents=True)
+    (data / "status.jsonl.age").write_bytes(b"not age")
+    assert run(root) == 0
+    assert (data / "decisions" / "2026-11-30.json.sha256").exists()
+    assert (data / "status.jsonl.age").read_bytes() == b"not age"
+    assert alarm(root) == 1
+
+
+def test_status_appends_across_days(repo):
+    root, secret = repo
+    assert run(root) == 0
+    assert run(root, day=date(2026, 12, 1), now=datetime(2026, 12, 1, 22, 0, tzinfo=timezone.utc)) == 0
+    days = [r["day"] for r in statusmod.read_rows(root / "arena-data" / "pilot", secret)]
+    assert days == ["2026-11-30", "2026-12-01"]
+
+
+def test_owner_script_prints_the_table(repo, capsys):
+    root, secret = repo
+    assert run(root) == 0
+    from tools import arena_status
+    key = root / "k.txt"
+    key.write_text(secret + "\n")
+    assert arena_status.main(["--repo-root", str(root), "--phase", "pilot", "--key-file", str(key)]) == 0
+    out = capsys.readouterr().out
+    assert "2026-11-30" in out and "failed days" in out and secret not in out

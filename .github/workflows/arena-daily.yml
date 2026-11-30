@@ -50,6 +50,8 @@ jobs:
         run: |
           DAY="${DAY_INPUT:-$(TZ=America/New_York date +%F)}"
           echo "day=$DAY" >> "$GITHUB_OUTPUT"
+          if [ "$EVENT" = "schedule" ]; then echo "phase=scored" >> "$GITHUB_OUTPUT"; \
+          else echo "phase=${PHASE_INPUT:-scored}" >> "$GITHUB_OUTPUT"; fi
           set +e
           if [ "$EVENT" = "schedule" ]; then
             uv run --python 3.12 python -m arena.run --scheduled
@@ -78,3 +80,10 @@ jobs:
       - name: Pushed before the next open?
         if: steps.commit.outputs.pushed == 'true'
         run: uv run --python 3.12 python -m arena.run deadline --day "${{ steps.run.outputs.day }}"
+      # Last step, after the push and the deadline check, so it can never block or change either.
+      # Turns the run red (GitHub emails the owner) if A failed any stock; decisions are already pushed.
+      - name: Alarm if A failed any stock
+        if: ${{ !cancelled() && steps.run.outputs.day != '' }}
+        env:
+          ARENA_AGE_KEY: ${{ secrets.ARENA_AGE_KEY }}
+        run: uv run --python 3.12 python -m arena.run alarm --day "${{ steps.run.outputs.day }}" --phase "${{ steps.run.outputs.phase }}"

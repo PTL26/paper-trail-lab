@@ -2,6 +2,7 @@
 
     python -m arena.run [--day YYYY-MM-DD]          run A, C, D for D (default: today in New York)
     python -m arena.run deadline --day YYYY-MM-DD   exit 1 if the next session has already opened
+    python -m arena.run alarm --day YYYY-MM-DD      exit 1 if A failed any stock that day (run after the push)
 
 Public repo layout under <data_root>/<phase>/ (section 11: no current positions are shown):
     ledger.jsonl.age               the hash-chained ledger, age-encrypted
@@ -9,6 +10,8 @@ Public repo layout under <data_root>/<phase>/ (section 11: no current positions 
     decisions/D.json.age           the day's decisions file, age-encrypted
     decisions/D.json.sha256        SHA-256 of the plaintext file (which carries a random nonce)
     memory/trading_memory.md.age   A's memory (section 7)
+    status.jsonl.age               A's per-day counts (decided, failed, retries, gave_up), age-encrypted
+    status.jsonl.sha256            SHA-256 of its plaintext (every line carries a random nonce)
 Everything is decryptable with the key published in the final report. Plaintext lives only in a
 temporary directory on the runner. Exit codes: 0 done or nothing to do, 3 day already run."""
 
@@ -16,6 +19,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import sys
 import tempfile
 from contextlib import ExitStack, contextmanager
@@ -60,6 +64,34 @@ def deadline(argv) -> int:
         return 1
     print(f"on time: next open {opens.isoformat()}")
     return 0
+
+
+def alarm(argv) -> int:
+    """Exit 1 if A failed any stock on the day (or its status is missing). Prints no counts; changes no file."""
+    from .memory import secret_from_env
+    from .status import ALERT, OK, needs_alert
+    ap = argparse.ArgumentParser(prog="arena.run alarm")
+    ap.add_argument("--repo-root", default=".")
+    ap.add_argument("--day", required=True)
+    ap.add_argument("--phase", choices=("pilot", "scored"))
+    a = ap.parse_args(argv)
+    root = Path(a.repo_root).resolve()
+    cfg = json.loads((root / "arena" / "config.json").read_text(encoding="utf-8"))
+    data = root / cfg["data_root"] / (a.phase or cfg["phase"])
+    if not (data / "decisions" / f"{a.day}.json.sha256").exists():
+        msg, code = f"{a.day}: no run today; nothing to check", 0
+    else:
+        try:
+            bad = needs_alert(data, a.day, secret_from_env())
+        except Exception:  # no or wrong key: cannot check, so say so loudly
+            bad = True
+        msg, code = (f"{a.day}: {ALERT}", 1) if bad else (f"{a.day}: {OK}", 0)
+    print(msg)
+    summary = os.environ.get("GITHUB_STEP_SUMMARY")
+    if summary:
+        with open(summary, "a", encoding="utf-8") as f:
+            f.write(f"### Arena daily status\n\n{msg}\n")
+    return code
 
 
 def run(argv) -> int:
@@ -146,9 +178,20 @@ def run(argv) -> int:
         head_file.write_text(ledger.head() + "\n")
         a_decs = [d for d in res.decisions if d.agent == "A"]
         cost = sum(r["usd"] for r in ledger.records() if r["type"] == "cost" and r["day"] == day.isoformat())
-    # Counts only: the Actions log is public and must not reveal positions.
-    print(f"[{phase}] {day}: A decided {sum(not d.failed for d in a_decs)}/{len(a_decs)} stocks, "
-          f"failed {sum(d.failed for d in a_decs)}; cost ${cost:.4f}; decisions sha256 {res.file_sha256}")
+    failed = sum(d.failed for d in a_decs)
+    # The Actions log is public: no counts and no cost (cost scales with the number of stocks decided), since
+    # a failed day means A holds cash on every stock (sections 10, 11). Counts go to the encrypted status.
+    from .status import ALERT, OK, append_row
+    print(f"[{phase}] {day}: {ALERT if failed else OK}; decisions sha256 {res.file_sha256}")
+    # Written after every other encrypted file is closed. It must never fail the run: a missing or unreadable
+    # status is caught by `arena.run alarm` after the push instead.
+    try:
+        append_row(data, {"day": day.isoformat(), "decided": len(a_decs) - failed, "failed": failed,
+                          "retries": sum((d.diagnostics or {}).get("retries", 0) for d in a_decs),
+                          "gave_up": sum((d.diagnostics or {}).get("gave_up", 0) for d in a_decs),
+                          "usd": round(cost, 4)}, secret, cfg["age_recipient"])
+    except Exception as e:
+        print(f"WARNING: status not written ({type(e).__name__})")
     return 0
 
 
@@ -156,6 +199,8 @@ def main(argv=None) -> int:
     argv = list(sys.argv[1:] if argv is None else argv)
     if argv[:1] == ["deadline"]:
         return deadline(argv[1:])
+    if argv[:1] == ["alarm"]:
+        return alarm(argv[1:])
     return run(argv)
 
 
