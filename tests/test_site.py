@@ -128,3 +128,11 @@ def test_landing_footer_links_the_new_pages():
     html = (ROOT / "site" / "index.html").read_text(encoding="utf-8")
     footer = html[html.index("<footer>"):]
     assert 'href="arena/"' in footer and 'href="corrections/"' in footer
+
+
+def test_arena_page_has_the_disclosure(tmp_path):
+    from arena.publish import DISCLOSURE
+    import re as _re
+    html = (assemble(tmp_path) / "arena" / "index.html").read_text(encoding="utf-8")
+    text = _re.sub(r"\s+", " ", html)
+    assert DISCLOSURE in text

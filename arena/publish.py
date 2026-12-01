@@ -6,6 +6,7 @@ the cutoff = 5 sessions before the last completed session. Writes to <data_root>
     decisions/D.json        the decrypted decisions file (verifies against the committed SHA-256)
     weekly/<as_of>.json     section 8 metrics so far, aggregated trades, reliability and cost
     weekly/<as_of>.md       the same, readable
+    README.md               what these files are (not recommendations)
 Raw prices are never written; only decisions, weights and computed returns.
 
     python -m arena.publish [--as-of YYYY-MM-DD]      (ARENA_AGE_KEY in the environment)
@@ -38,6 +39,20 @@ from .simulator import CAPITAL, simulate
 
 DELAY_SESSIONS = 5
 INTERIM_LABEL = "interim — no verdict before the end"  # pre-registration v1.0 section 11
+# Amendment 1 (docs/HONEST_ARENA_AMENDMENTS.md): interim reports print the 95% interval and the share explained
+# by beta only with enough data. The JSON keeps the raw values with validity flags; the final verdict is unchanged.
+MIN_INTERIM_SESSIONS = 10
+MIN_INTERIM_BLOCKS = 2
+TOO_FEW = "n/a (too few sessions)"
+STRICTER_DELAY = ("Decision days are published only after the session that trades on them has 5 later closes "
+                  "(stricter than the minimum).")
+DISCLOSURE = ("Disclosure: The author holds long-term personal positions in some of the ten stocks in the test. "
+              "They are not traded based on the test, and the author will not buy or sell any of the ten "
+              "individually until the final report (1 March 2027). The author receives no payment from "
+              "TradingAgents/Tauric Research, Google or any broker. Nothing here is investment advice.")
+PUBLIC_README = ("These files are dated outputs of third-party software (TradingAgents) under test, published at "
+                 "least 5 trading sessions late. They are not recommendations to buy or sell anything. Not "
+                 "investment advice.\n")
 
 
 def cutoff_session(as_of: date) -> date:
@@ -85,9 +100,13 @@ def _agent_summary(sim, returns, seed) -> dict:
 def _vs_c(x_ret, c_ret, seed) -> dict:
     alpha = alpha_series(x_ret, c_ret)
     mean, lo, hi = block_bootstrap_ci(alpha, resamples=10_000, seed=seed)
+    share = share_explained_by_beta(x_ret, c_ret)
+    blocks = len({tuple(d.isocalendar())[:2] for d in alpha})
+    valid = blocks >= MIN_INTERIM_BLOCKS and len(alpha) >= MIN_INTERIM_SESSIONS
     return {"days": len(alpha), "alpha_mean_daily": mean, "ci95_lo": lo, "ci95_hi": hi,
-            "beta": beta(x_ret, c_ret),
-            "share_explained_by_beta": share_explained_by_beta(x_ret, c_ret)}
+            "beta": beta(x_ret, c_ret), "share_explained_by_beta": share,
+            "bootstrap_blocks": blocks, "valid": valid,
+            "share_valid": valid and isinstance(share, float) and 0.0 <= share <= 1.0}
 
 
 def _trades_by_week(sim) -> dict:
@@ -192,6 +211,7 @@ def publish(root: Path, as_of: date, secret: str, fetch=marketdata.fetch,
                  "usd_per_day": dict(sorted(cost_by_day.items()))},
     }
     report = _clean(report)
+    (public / "README.md").write_text(PUBLIC_README)
     wk = public / "weekly"
     wk.mkdir(parents=True, exist_ok=True)
     path = wk / f"{as_of.isoformat()}.json"
@@ -202,6 +222,14 @@ def publish(root: Path, as_of: date, secret: str, fetch=marketdata.fetch,
 
 def _pct(x):
     return "n/a" if x is None else f"{x * 100:.2f}%"
+
+
+def _interval(v: dict) -> str:
+    return f"{_pct(v['ci95_lo'])} to {_pct(v['ci95_hi'])}" if v.get("valid") else TOO_FEW
+
+
+def _share(v: dict) -> str:
+    return _pct(v["share_explained_by_beta"]) if v.get("share_valid") else TOO_FEW
 
 
 def render_markdown(r: dict) -> str:
@@ -219,15 +247,24 @@ def render_markdown(r: dict) -> str:
         f"| Total return | {_pct(a['total_return'])} | {_pct(r['C']['total_return'])} | {_pct(d['total_return'])} |",
         f"| Max drawdown | {_pct(a['max_drawdown'])} | {_pct(r['C']['max_drawdown'])} | {_pct(d['max_drawdown'])} |",
         f"| Mean daily alpha vs C | {_pct(a['vs_C']['alpha_mean_daily'])} | | {_pct(d['vs_C']['alpha_mean_daily'])} |",
-        f"| 95% interval (weekly block bootstrap) | {_pct(a['vs_C']['ci95_lo'])} to {_pct(a['vs_C']['ci95_hi'])} | | "
-        f"{_pct(d['vs_C']['ci95_lo'])} to {_pct(d['vs_C']['ci95_hi'])} |",
+        f"| 95% interval (weekly block bootstrap) | {_interval(a['vs_C'])} | | {_interval(d['vs_C'])} |",
         f"| Beta to C | {a['vs_C']['beta']:.2f} | | {d['vs_C']['beta']:.2f} |",
+        f"| Share of return explained by beta | {_share(a['vs_C'])} | | {_share(d['vs_C'])} |",
         f"| Mean daily alpha vs S&P 500 | {_pct(a['vs_SP500']['mean'])} | | |",
         "",
         f"Reliability: {rel['failed_days']['failed_days']} failed days, "
         f"{rel['failed_days']['single_ticker_failures']} single-stock failures, "
         f"REVIEW share {_pct(rel['review_share'])}, {rel['llm_retries']} LLM retries. "
         f"LLM cost so far ${r['cost']['usd_total']:.2f}.",
+        "",
+        STRICTER_DELAY,
+        "",
+        f"Intervals and the share explained by beta are shown once there are at least {MIN_INTERIM_SESSIONS} "
+        f"sessions in at least {MIN_INTERIM_BLOCKS} weeks (amendment 1); the JSON file keeps the raw values.",
+        "",
+        "---",
+        "",
+        DISCLOSURE,
         "",
     ])
 
