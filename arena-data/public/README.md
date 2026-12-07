@@ -1,0 +1,1 @@
+These files are dated outputs of third-party software (TradingAgents) under test, published at least 5 trading sessions late. They are not recommendations to buy or sell anything. Not investment advice.

@@ -1,0 +1,114 @@
+{
+  "A": {
+    "max_drawdown": 0.0,
+    "nav_last": 102028.1939430763,
+    "total_return": 0.020281939430762952,
+    "turnover_mean_daily": 0.1145199033291714,
+    "vs_C": {
+      "alpha_mean_daily": 0.0013649627558735,
+      "beta": -0.07633153266810078,
+      "bootstrap_blocks": 1,
+      "ci95_hi": 0.0013649627558735,
+      "ci95_lo": 0.0013649627558735,
+      "days": 3,
+      "share_explained_by_beta": -0.06084590932365236,
+      "share_valid": false,
+      "valid": false
+    },
+    "vs_SP500": {
+      "days": 3,
+      "hi": 0.003914110307281875,
+      "lo": 0.003914110307281875,
+      "mean": 0.003914110307281875
+    }
+  },
+  "C": {
+    "max_drawdown": 0.006555012927221714,
+    "nav_last": 101599.30387226888,
+    "total_return": 0.015993038722688757,
+    "turnover_mean_daily": 0.1665001665001665
+  },
+  "D": {
+    "max_drawdown": 0.0,
+    "nav_last": 100520.54662851922,
+    "total_return": 0.00520546628519214,
+    "turnover_mean_daily": 0.15454377335895442,
+    "vs_C": {
+      "alpha_mean_daily": -0.0036308432885979736,
+      "beta": 0.05557222887941797,
+      "bootstrap_blocks": 1,
+      "ci95_hi": -0.0036308432885979736,
+      "ci95_lo": -0.0036308432885979736,
+      "days": 3,
+      "share_explained_by_beta": 0.1720463752377068,
+      "share_valid": false,
+      "valid": false
+    }
+  },
+  "as_of": "2026-12-07",
+  "cost": {
+    "usd_per_day": {
+      "2026-11-23": 0.139654,
+      "2026-11-24": 0.30934775,
+      "2026-11-25": 0.30277325000000005
+    },
+    "usd_total": 0.7517750000000001
+  },
+  "cutoff_session": "2026-11-27",
+  "decision_days_published": [
+    "2026-11-23",
+    "2026-11-24",
+    "2026-11-25"
+  ],
+  "first_session": "2026-11-24",
+  "interim": true,
+  "label": "interim \u2014 no verdict before the end",
+  "reliability": {
+    "answered": 22,
+    "failed_data_sources": {
+      "reddit": 30
+    },
+    "failed_days": {
+      "announce": false,
+      "days": 3,
+      "failed_days": 1,
+      "longest_streak": 1,
+      "single_ticker_failures": 0
+    },
+    "llm_gave_up": 21,
+    "llm_retries": 70,
+    "more_than_5_failed_days": false,
+    "review": 0,
+    "review_over_10pct": false,
+    "review_share": 0.0,
+    "stopped_for_cost": false,
+    "voided_decision_days": []
+  },
+  "sessions": 3,
+  "trades_by_week": {
+    "A": {
+      "2026-W48": {
+        "buys": 9,
+        "costs_usd": 69.16811523084546,
+        "sells": 4,
+        "turnover": 0.34355970998751423
+      }
+    },
+    "C": {
+      "2026-W48": {
+        "buys": 10,
+        "costs_usd": 99.90009990009993,
+        "sells": 0,
+        "turnover": 0.4995004995004995
+      }
+    },
+    "D": {
+      "2026-W48": {
+        "buys": 11,
+        "costs_usd": 93.15986336762548,
+        "sells": 3,
+        "turnover": 0.46363132007686325
+      }
+    }
+  }
+}
