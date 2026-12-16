@@ -69,6 +69,22 @@ footer { margin-top: 48px; padding-top: 16px; border-top: 1px solid var(--line);
   <p class="lede">Errors in our tests, data or pages are listed here with the date, what changed and why;
     past committed decisions are never edited.</p>
   <div class="cards">
+    <article class="card" id="2026-12-16">
+      <h3>2026-12-16 — Day 15 Dec not run (delayed schedule)</h3>
+      <p>GitHub started the scheduled run for 15 December about 12 hours late, at 09:30 UTC on
+        16 December. The pipeline took the decision day from the calendar date in New York, which by then
+        was 16 December, and correctly refused to decide a day before its close. No decisions were made for
+        15 December before the next open. Under section 10 of the pre-registration this is a failed day: A
+        counts as holding cash on every stock that day. That is the second failed day (after 23 November) of
+        the 5 allowed before A's verdict becomes INCONCLUSIVE.</p>
+      <p>Fix: scheduled runs now take the last closed session as the decision day, extra scheduled attempts
+        run overnight (01:15, 05:15 and 09:15 UTC, Tuesday to Saturday), each attempt skips a day already
+        committed, and no run starts too late to commit before the next open. Weekly reports now also count a
+        day with no committed decisions as a failed day.</p>
+      <p>This is an operational change, not an amendment: section 5 of the pre-registration says only that
+        the daily run happens after the US close on GitHub Actions and is committed before the next open; it
+        does not fix a time. Decision logic and decision rules are unchanged.</p>
+    </article>
     <article class="card" id="2026-11-30">
       <h3>2026-11-30 — Day 1 failure and pilot billing tier</h3>
       <p>On 23 Nov, the first scored day, TradingAgents produced decisions for about 2 of
