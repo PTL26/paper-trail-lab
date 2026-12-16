@@ -165,15 +165,13 @@ def test_scheduled_runs_scored_days_inside_the_window(scored_repo, day):
     at("2026-11-22"),   # freeze day (Sunday)
     at("2027-02-23"),   # after the window
     at("2027-03-01"),
-    at("2026-11-26"),   # Thanksgiving: inside the window, not a trading day
-    at("2026-11-28"),   # Saturday
 ])
 def test_scheduled_does_nothing_outside_the_window_or_on_closed_days(scored_repo, now):
     assert scheduled(scored_repo, now) == 0
     assert not (scored_repo / "arena-data").exists()
 
 
-def test_scheduled_day_is_the_new_york_date(scored_repo):
+def test_scheduled_day_after_the_close_is_that_day(scored_repo):
     # 03:00 UTC on 24 Nov is still 23 Nov in New York (after the close)
     assert scheduled(scored_repo, datetime(2026, 11, 24, 3, 0, tzinfo=timezone.utc)) == 0
     assert (scored_repo / "arena-data" / "scored" / "decisions" / "2026-11-23.json.sha256").exists()
@@ -316,3 +314,102 @@ def test_owner_script_prints_the_table(repo, capsys):
     assert arena_status.main(["--repo-root", str(root), "--phase", "pilot", "--key-file", str(key)]) == 0
     out = capsys.readouterr().out
     assert "2026-11-30" in out and "failed days" in out and secret not in out
+
+
+# --- delayed and backup triggers: the decision day is the last closed session -----------------------
+
+from arena.calendar import last_closed_session  # noqa: E402
+
+
+def utc(y, mo, d, h, mi=0):
+    return datetime(y, mo, d, h, mi, tzinfo=timezone.utc)
+
+
+@pytest.mark.parametrize("now, day", [
+    (utc(2026, 12, 15, 21, 15), "2026-12-15"),   # the normal cron
+    (utc(2026, 12, 16, 1, 15), "2026-12-15"),    # backups the next morning (UTC)
+    (utc(2026, 12, 16, 5, 15), "2026-12-15"),    # past midnight in New York: still the 15th
+    (utc(2026, 12, 16, 9, 15), "2026-12-15"),
+    (utc(2026, 12, 16, 9, 30), "2026-12-15"),    # run 22's start time: it should have decided the 15th
+    (utc(2026, 12, 16, 20, 59), "2026-12-15"),   # one minute before the 16th's close
+    (utc(2026, 12, 18, 21, 15), "2026-12-18"),   # Friday
+    (utc(2026, 12, 19, 1, 15), "2026-12-18"),    # Saturday backups decide Friday
+    (utc(2026, 12, 19, 9, 15), "2026-12-18"),
+    (utc(2026, 12, 24, 17, 59), "2026-12-23"),   # half day: before the 13:00 New York close (18:00 UTC)
+    (utc(2026, 12, 24, 18, 0), "2026-12-24"),    # at the half-day close
+    (utc(2026, 12, 24, 21, 15), "2026-12-24"),
+    (utc(2026, 12, 25, 1, 15), "2026-12-24"),    # Christmas (holiday) backups and cron
+    (utc(2026, 12, 25, 21, 15), "2026-12-24"),
+    (utc(2026, 12, 26, 9, 15), "2026-12-24"),
+    (utc(2026, 12, 31, 21, 15), "2026-12-31"),
+    (utc(2027, 1, 1, 5, 15), "2026-12-31"),      # New Year's Day (holiday)
+    (utc(2027, 1, 1, 21, 15), "2026-12-31"),
+    (utc(2027, 1, 2, 9, 15), "2026-12-31"),
+])
+def test_last_closed_session(now, day):
+    assert last_closed_session(now).isoformat() == day
+    assert runmod.main(["decision-day", "--now", now.isoformat()]) == 0
+
+
+def test_run_22_now_decides_the_15th(scored_repo):
+    assert scheduled(scored_repo, utc(2026, 12, 16, 9, 30, )) == 0
+    dec = scored_repo / "arena-data" / "scored" / "decisions"
+    assert sorted(p.name for p in dec.iterdir()) == ["2026-12-15.json.age", "2026-12-15.json.sha256"]
+
+
+def test_backups_skip_a_day_already_committed(scored_repo):
+    assert scheduled(scored_repo, utc(2026, 12, 18, 21, 15)) == 0
+    sha = (scored_repo / "arena-data" / "scored" / "decisions" / "2026-12-18.json.sha256").read_text()
+    for now in (utc(2026, 12, 19, 1, 15), utc(2026, 12, 19, 5, 15), utc(2026, 12, 19, 9, 15)):
+        assert scheduled(scored_repo, now) == runmod.EXIT_ALREADY_RUN
+    assert (scored_repo / "arena-data" / "scored" / "decisions" / "2026-12-18.json.sha256").read_text() == sha
+
+
+@pytest.mark.parametrize("now, day, ok", [
+    (utc(2026, 12, 16, 12, 0), "2026-12-15", True),    # 150 min before the 14:30 UTC open: last start allowed
+    (utc(2026, 12, 16, 12, 1), "2026-12-15", False),
+    (utc(2026, 12, 16, 14, 31), "2026-12-15", False),  # after the open
+    (utc(2026, 12, 25, 21, 15), "2026-12-24", True),   # Christmas: next open Mon 28 Dec
+    (utc(2026, 12, 28, 12, 0), "2026-12-24", True),
+    (utc(2026, 12, 28, 12, 1), "2026-12-24", False),
+    (utc(2027, 1, 1, 21, 15), "2026-12-31", True),     # New Year's Day: next open Mon 4 Jan
+    (utc(2027, 1, 4, 12, 1), "2026-12-31", False),
+])
+def test_start_guard_never_lets_a_run_end_after_the_next_open(scored_repo, now, day, ok):
+    from arena.calendar import next_session, session_open_utc
+    from datetime import timedelta
+    assert last_closed_session(now).isoformat() == day
+    if ok:
+        assert scheduled(scored_repo, now) == 0
+        assert now + timedelta(minutes=runmod.START_MARGIN_MINUTES) <= session_open_utc(
+            next_session(date.fromisoformat(day)))
+    else:
+        with pytest.raises(RuntimeError, match="too late to start"):
+            scheduled(scored_repo, now)
+        assert not (scored_repo / "arena-data" / "scored" / "decisions").exists()
+
+
+def test_start_guard_also_binds_manual_runs(scored_repo):
+    with pytest.raises(RuntimeError, match="too late to start"):
+        runmod.main(["--repo-root", str(scored_repo), "--day", "2026-12-15", "--phase", "scored",
+                     "--now", utc(2026, 12, 16, 13, 0).isoformat()])
+
+
+def test_start_margin_matches_the_job_timeout():
+    wf = (Path(runmod.__file__).parents[1] / ".github" / "workflows" / "arena-daily.yml").read_text()
+    assert f"timeout-minutes: {runmod.START_MARGIN_MINUTES}" in wf
+
+
+@pytest.mark.parametrize("hour", [1, 5, 9])
+@pytest.mark.parametrize("closed", ["2026-12-14", "2026-12-15", "2026-12-16", "2026-12-17", "2026-12-18",
+                                    "2026-12-24", "2026-12-31", "2027-02-22"])
+def test_every_backup_trigger_starts_in_time_for_the_next_open(closed, hour):
+    """The morning after each close (Tue-Sat in UTC), every backup slot is late enough to see the close and
+    early enough to pass the start guard, including the half day and the holidays."""
+    from arena.calendar import next_session, session_open_utc
+    from datetime import timedelta
+    d = date.fromisoformat(closed)
+    t = datetime(d.year, d.month, d.day, hour, 15, tzinfo=timezone.utc) + timedelta(days=1)
+    assert t.isoweekday() in (2, 3, 4, 5, 6)
+    assert last_closed_session(t) == d
+    assert t + timedelta(minutes=runmod.START_MARGIN_MINUTES) <= session_open_utc(next_session(d))

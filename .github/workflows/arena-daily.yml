@@ -1,7 +1,9 @@
 # Honest Arena daily run (pre-registration v1.0 section 5). Runs A, C and D for the day after the US close and
 # pushes the encrypted ledger, the encrypted decisions file and its SHA-256 before the next open.
-# The schedule runs SCORED only: `arena.run --scheduled` forces phase scored, takes today's New York date,
-# and does nothing on non-trading days or outside config scored_window (decision days 2026-11-23..2027-02-22).
+# The schedule runs SCORED only: `arena.run --scheduled` forces phase scored, decides the last closed session
+# (whatever hour GitHub starts the run), and does nothing outside config scored_window (decision days
+# 2026-11-23..2027-02-22). Backup triggers overnight cover delayed or skipped crons: each skips a day already
+# committed, and no run starts unless it can finish (timeout 150 min) before the next open.
 # Manual runs are refused outside their phase's window; the pilot window (16-20 Nov 2026) is closed.
 name: arena-daily
 
@@ -19,6 +21,7 @@ on:
         default: ""
   schedule:
     - cron: "15 21 * * 1-5"   # 21:15 UTC weekdays, after the 16:00 New York close (EST)
+    - cron: "15 1,5,9 * * 2-6"   # backups, Tue-Sat 01:15/05:15/09:15 UTC: no-ops once the day is committed
 
 permissions:
   contents: write
@@ -35,6 +38,8 @@ jobs:
       TZ: UTC
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          ref: main   # the branch tip when the job starts, so a queued backup sees a day already committed
       - uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2  # v10.3.3
       - name: Install (TradingAgents needs Python >= 3.11)
         run: uv sync --frozen --python 3.12 --extra agent-a
@@ -48,7 +53,11 @@ jobs:
           PHASE_INPUT: ${{ inputs.phase }}
           EVENT: ${{ github.event_name }}
         run: |
-          DAY="${DAY_INPUT:-$(TZ=America/New_York date +%F)}"
+          if [ "$EVENT" = "schedule" ]; then
+            DAY="$(uv run --python 3.12 python -m arena.run decision-day)"
+          else
+            DAY="${DAY_INPUT:-$(TZ=America/New_York date +%F)}"
+          fi
           echo "day=$DAY" >> "$GITHUB_OUTPUT"
           if [ "$EVENT" = "schedule" ]; then echo "phase=scored" >> "$GITHUB_OUTPUT"; \
           else echo "phase=${PHASE_INPUT:-scored}" >> "$GITHUB_OUTPUT"; fi

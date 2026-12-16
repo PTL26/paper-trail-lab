@@ -3,6 +3,7 @@
     python -m arena.run [--day YYYY-MM-DD]          run A, C, D for D (default: today in New York)
     python -m arena.run deadline --day YYYY-MM-DD   exit 1 if the next session has already opened
     python -m arena.run alarm --day YYYY-MM-DD      exit 1 if A failed any stock that day (run after the push)
+    python -m arena.run decision-day                print the scheduled run's decision day (last closed session)
 
 Public repo layout under <data_root>/<phase>/ (section 11: no current positions are shown):
     ledger.jsonl.age               the hash-chained ledger, age-encrypted
@@ -23,14 +24,17 @@ import os
 import sys
 import tempfile
 from contextlib import ExitStack, contextmanager
-from datetime import date, datetime, timezone
+from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 
-from .calendar import is_trading_day, next_session, session_open_utc
+from .calendar import is_trading_day, last_closed_session, next_session, session_open_utc
 from .clock import NEW_YORK, require_aware
 from .crypto import encrypt_bytes, recipient_for
 
 EXIT_ALREADY_RUN = 3
+# A run must not start unless it can finish before the next open: the job's timeout-minutes (150) kills it
+# before then, so no decision can be committed after the open (pre-registration section 5).
+START_MARGIN_MINUTES = 150
 
 
 def build_agent_a(cfg, workdir, memory_path, usage, diag):
@@ -63,6 +67,14 @@ def deadline(argv) -> int:
         print(f"LATE: decisions for {day} pushed at or after the next open ({opens.isoformat()}); they are void")
         return 1
     print(f"on time: next open {opens.isoformat()}")
+    return 0
+
+
+def decision_day(argv) -> int:
+    ap = argparse.ArgumentParser(prog="arena.run decision-day")
+    ap.add_argument("--now")
+    a = ap.parse_args(argv)
+    print(last_closed_session(_now(a.now)).isoformat())
     return 0
 
 
@@ -102,7 +114,7 @@ def run(argv) -> int:
     ap.add_argument("--phase", choices=("pilot", "scored"),
                     help="pilot writes to <data_root>/pilot only; default: config 'phase'")
     ap.add_argument("--scheduled", action="store_true",
-                    help="the cron's run: scored only, today's New York date, inside config 'scored_window' only")
+                    help="the cron's run: scored only, the last closed session, inside config 'scored_window' only")
     a = ap.parse_args(argv)
     if a.scheduled and (a.phase or a.day):
         ap.error("--scheduled takes neither --phase nor --day")
@@ -110,7 +122,10 @@ def run(argv) -> int:
     cfg = json.loads((root / "arena" / "config.json").read_text(encoding="utf-8"))
     phase = "scored" if a.scheduled else (a.phase or cfg["phase"])
     now = _now(a.now)
-    day = date.fromisoformat(a.day) if a.day else now.astimezone(NEW_YORK).date()
+    if a.scheduled:
+        day = last_closed_session(now)  # a delayed or backup trigger still decides the day that just closed
+    else:
+        day = date.fromisoformat(a.day) if a.day else now.astimezone(NEW_YORK).date()
     # Every run must fall inside its phase's window (config pilot_window / scored_window, inclusive
     # decision days). The pilot window is closed; scored decision days are 2026-11-23..2027-02-22.
     window = cfg.get(f"{phase}_window")
@@ -147,6 +162,10 @@ def run(argv) -> int:
     if (dec_dir / f"{day.isoformat()}.json.sha256").exists():
         print(f"{day} has already been run")
         return EXIT_ALREADY_RUN
+    opens = session_open_utc(next_session(day))
+    if now + timedelta(minutes=START_MARGIN_MINUTES) > opens:
+        raise RuntimeError(f"too late to start {day}: the next open is {opens.isoformat()} and a run may take "
+                           f"{START_MARGIN_MINUTES} minutes; under section 10 this day is a failed day")
     table = load_price_table()
 
     with tempfile.TemporaryDirectory() as tmp, ExitStack() as stack:
@@ -201,6 +220,8 @@ def main(argv=None) -> int:
         return deadline(argv[1:])
     if argv[:1] == ["alarm"]:
         return alarm(argv[1:])
+    if argv[:1] == ["decision-day"]:
+        return decision_day(argv[1:])
     return run(argv)
 
 

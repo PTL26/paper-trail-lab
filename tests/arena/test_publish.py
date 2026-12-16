@@ -173,3 +173,16 @@ def test_amendments_file_names_the_frozen_hash_and_amendment_1():
     text = (Path(pub.__file__).parents[1] / "docs" / "HONEST_ARENA_AMENDMENTS.md").read_text()
     assert "c1a9e5cecfdd6ed556601192e7c1d2b7c9c9cd357bf44826d9e503b2dd8e9529" in text
     assert "## Amendment 1" in text and "n/a (too few sessions)" in text
+
+
+
+def test_a_missing_decision_day_counts_as_failed(scored):
+    root, secret, commit = scored
+    dec = root / "arena-data" / "scored" / "decisions"
+    for ext in (".json.age", ".json.sha256"):
+        (dec / f"2026-12-01{ext}").unlink()
+    path = pub.publish(root, date(2026, 12, 14), secret, fetch=fake_fetch, commit_times=lambda r, d: commit)
+    rel = json.loads(path.read_text())["reliability"]
+    assert rel["missing_decision_days"] == ["2026-12-01"]
+    assert rel["failed_days"]["failed_days"] == 1
+    assert "2026-12-01" not in json.loads(path.read_text())["decision_days_published"]

@@ -53,6 +53,17 @@ def previous_session(d: date) -> date:
     return p
 
 
+def last_closed_session(now: datetime) -> date:
+    """The latest session whose close is at or before `now` (an aware datetime): the decision day of a
+    scheduled run, whatever the hour or the calendar date when the run actually starts."""
+    if now.tzinfo is None:
+        raise ValueError("now must be timezone-aware")
+    d = now.astimezone(NEW_YORK).date()
+    if is_trading_day(d) and now >= session_close_utc(d):
+        return d
+    return previous_session(d)
+
+
 def sessions_between(first: date, last: date):
     """Trading days in [first, last]."""
     out, d = [], first

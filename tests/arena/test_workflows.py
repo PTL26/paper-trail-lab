@@ -16,8 +16,10 @@ def test_daily_schedule_is_the_scored_cron():
     lines = active_lines(DAILY)
     assert any(re.match(r"\s*schedule\s*:", l) for l in lines)
     crons = [l for l in lines if "cron:" in l]
-    assert len(crons) == 1 and '"15 21 * * 1-5"' in crons[0]
+    assert len(crons) == 2 and '"15 21 * * 1-5"' in crons[0] and '"15 1,5,9 * * 2-6"' in crons[1]
     text = "\n".join(lines)
+    assert "ref: main" in text
+    assert 'DAY="$(uv run --python 3.12 python -m arena.run decision-day)"' in text
     assert 'if [ "$EVENT" = "schedule" ]; then' in text
     assert "python -m arena.run --scheduled\n" in text   # no --phase, no --day on the scheduled path
 

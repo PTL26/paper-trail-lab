@@ -174,6 +174,12 @@ def publish(root: Path, as_of: date, secret: str, fetch=marketdata.fetch,
         a = [_decision(r, d) for r in rows if r["agent"] == "A"]
         failed[d] = is_failed_day(a, tickers, committed_in_time=d not in voided_days)
         singles[d] = ticker_failures(a, tickers)
+    # A trading day in the window with no committed decisions file was never decided before the next open:
+    # a failed day (section 10). The simulator already holds on it; this makes the reliability count see it.
+    start = date.fromisoformat((cfg.get("scored_window") or [days[0].isoformat()])[0])
+    missing = [d for d in sessions_between(start, cut) if next_session(d) <= cut and d not in rows_by_day]
+    for d in missing:
+        failed[d], singles[d] = True, 0
     a_rows = [r for rows in rows_by_day.values() for r in rows if r["agent"] == "A"]
     answered = [r for r in a_rows if not r["failed"]]
     review = sum(r["label"] == REVIEW for r in answered)
@@ -205,6 +211,7 @@ def publish(root: Path, as_of: date, secret: str, fetch=marketdata.fetch,
                         "llm_gave_up": sum(r.get("gave_up", 0) for r in rel),
                         "failed_data_sources": dict(sorted(src.items())),
                         "voided_decision_days": sorted(d.isoformat() for d in voided_days),
+                        "missing_decision_days": [d.isoformat() for d in missing],
                         "stopped_for_cost": stopped,
                         "more_than_5_failed_days": fsum["inconclusive"]},
         "cost": {"usd_total": sum(cost_by_day.values()),
