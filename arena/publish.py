@@ -4,7 +4,8 @@ Reads <data_root>/scored only (pilot output is never published). A session's dat
 5 more sessions have closed. Publication runs on Monday before the open, so it covers sessions up to
 the cutoff = 5 sessions before the last completed session. Writes to <data_root>/public/:
     decisions/D.json        the decrypted decisions file (verifies against the committed SHA-256)
-    weekly/<as_of>.json     section 8 metrics so far, aggregated trades, reliability and cost
+    weekly/<as_of>.json     section 8 metrics so far, aggregated trades, reliability and cost, plus the
+                            separate "post_hoc" block (docs/HONEST_ARENA_POSTHOC.md)
     weekly/<as_of>.md       the same, readable
     README.md               what these files are (not recommendations)
 Raw prices are never written; only decisions, weights and computed returns.
@@ -31,8 +32,8 @@ from .calendar import next_session, previous_session, sessions_between
 from .clock import NEW_YORK
 from .crypto import decrypt_bytes
 from .ledger import Ledger
-from .metrics import (alpha_series, beta, block_bootstrap_ci, daily_returns, max_drawdown,
-                      share_explained_by_beta)
+from .metrics import (alpha_series, beta, beta_adjusted_alpha_ci, block_bootstrap_ci, daily_returns,
+                      max_drawdown, share_explained_by_beta)
 from .models import REVIEW, Decision
 from .rollups import failed_day_summary, index_comparison, is_failed_day, ticker_failures
 from .simulator import CAPITAL, simulate
@@ -44,6 +45,11 @@ INTERIM_LABEL = "interim — no verdict before the end"  # pre-registration v1.0
 MIN_INTERIM_SESSIONS = 10
 MIN_INTERIM_BLOCKS = 2
 TOO_FEW = "n/a (too few sessions)"
+# Post hoc entry 1 (docs/HONEST_ARENA_POSTHOC.md): defined after interim results were seen and after a rough
+# version of it was published (21 Dec 2026), so it is kept in its own block and never decides the verdict. Same
+# minimum data as amendment 1.
+POST_HOC_LABEL = "Post hoc, not part of the verdict"
+POST_HOC_FILE = "docs/HONEST_ARENA_POSTHOC.md"
 STRICTER_DELAY = ("Decision days are published only after the session that trades on them has 5 later closes "
                   "(stricter than the minimum).")
 DISCLOSURE = ("Disclosure: The author holds long-term personal positions in some of the ten stocks in the test. "
@@ -107,6 +113,14 @@ def _vs_c(x_ret, c_ret, seed) -> dict:
             "beta": beta(x_ret, c_ret), "share_explained_by_beta": share,
             "bootstrap_blocks": blocks, "valid": valid,
             "share_valid": valid and isinstance(share, float) and 0.0 <= share <= 1.0}
+
+
+def _beta_adjusted_vs_c(x_ret, c_ret, seed) -> dict:
+    mean, lo, hi = beta_adjusted_alpha_ci(x_ret, c_ret, resamples=10_000, seed=seed)
+    days = set(x_ret) & set(c_ret)
+    blocks = len({tuple(d.isocalendar())[:2] for d in days})
+    return {"days": len(days), "mean_daily": mean, "ci95_lo": lo, "ci95_hi": hi, "bootstrap_blocks": blocks,
+            "valid": blocks >= MIN_INTERIM_BLOCKS and len(days) >= MIN_INTERIM_SESSIONS}
 
 
 def _trades_by_week(sim) -> dict:
@@ -216,6 +230,9 @@ def publish(root: Path, as_of: date, secret: str, fetch=marketdata.fetch,
                         "more_than_5_failed_days": fsum["inconclusive"]},
         "cost": {"usd_total": sum(cost_by_day.values()),
                  "usd_per_day": dict(sorted(cost_by_day.items()))},
+        "post_hoc": {"label": POST_HOC_LABEL, "definition": POST_HOC_FILE,
+                     "beta_adjusted_alpha_vs_C": {k: _beta_adjusted_vs_c(rets[k], rets["C"], seed)
+                                                  for k in ("A", "D")}},
     }
     report = _clean(report)
     (public / "README.md").write_text(PUBLIC_README)
@@ -239,6 +256,29 @@ def _share(v: dict) -> str:
     return _pct(v["share_explained_by_beta"]) if v.get("share_valid") else TOO_FEW
 
 
+def render_post_hoc(p: dict) -> list:
+    a, d = (p["beta_adjusted_alpha_vs_C"][k] for k in ("A", "D"))
+
+    def mean(v):
+        return _pct(v["mean_daily"]) if v["valid"] else "n/a"
+
+    def interval(v):
+        return f"{_pct(v['ci95_lo'])} to {_pct(v['ci95_hi'])}" if v["valid"] else "n/a"
+
+    return [
+        f"**{p['label']}.** Defined after interim results had been seen and a rough "
+        "version of it had been published; "
+        f"[definition and reasons](../../../{p['definition']}). Shown under the same minimum-data rule as the "
+        "intervals above.",
+        "",
+        "| | A (TradingAgents) | D (random) |",
+        "|---|---|---|",
+        f"| Beta-adjusted mean daily alpha vs C | {mean(a)} | {mean(d)} |",
+        f"| 95% interval (weekly block bootstrap, beta re-estimated) | {interval(a)} | {interval(d)} |",
+        "",
+    ]
+
+
 def render_markdown(r: dict) -> str:
     a, d, rel = r["A"], r["D"], r["reliability"]
     return "\n".join([
@@ -259,6 +299,7 @@ def render_markdown(r: dict) -> str:
         f"| Share of return explained by beta | {_share(a['vs_C'])} | | {_share(d['vs_C'])} |",
         f"| Mean daily alpha vs S&P 500 | {_pct(a['vs_SP500']['mean'])} | | |",
         "",
+        *render_post_hoc(r["post_hoc"]),
         f"Reliability: {rel['failed_days']['failed_days']} failed days, "
         f"{rel['failed_days']['single_ticker_failures']} single-stock failures, "
         f"REVIEW share {_pct(rel['review_share'])}, {rel['llm_retries']} LLM retries. "

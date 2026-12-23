@@ -138,3 +138,10 @@ def test_arena_page_has_the_disclosure(tmp_path):
     html = (assemble(tmp_path) / "arena" / "index.html").read_text(encoding="utf-8")
     text = _re.sub(r"\s+", " ", html)
     assert DISCLOSURE in text
+
+
+def test_arena_page_links_the_post_hoc_file_once(tmp_path):
+    html = (assemble(tmp_path) / "arena" / "index.html").read_text(encoding="utf-8")
+    assert html.count("https://github.com/PTL26/paper-trail-lab/blob/main/docs/HONEST_ARENA_POSTHOC.md") == 1
+    assert "never decides the verdict" in html
+    assert (ROOT / "docs" / "HONEST_ARENA_POSTHOC.md").is_file()
