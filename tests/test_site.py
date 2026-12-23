@@ -93,8 +93,10 @@ def test_arena_page(tmp_path):
     out = assemble(tmp_path)
     html = (out / "arena" / "index.html").read_text(encoding="utf-8")
     assert "<title>Honest Arena</title>" in html and "Not investment advice" in html
-    assert "Page date: 22 November 2026" in html
-    for text in ("16–20 November 2026", "22 November 2026", "24 November 2026 – 22 February 2027",
+    assert "Freeze date: 22 November 2026" in html
+    assert "No reports yet" not in html
+    assert 'href="https://github.com/PTL26/paper-trail-lab/tree/main/arena-data/public/weekly"' in html
+    for text in ("16–20 November 2026", "22 November 2026", "24 November 2026 to 22 February 2027",
                  "By 1 March 2027", "c1a9e5cecfdd6ed556601192e7c1d2b7c9c9cd357bf44826d9e503b2dd8e9529", "Weekly reports"):
         assert text in html, text
     for p in ("<th>A</th>", "<th>C</th>", "<th>D</th>"):
