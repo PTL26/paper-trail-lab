@@ -1,0 +1,221 @@
+{
+  "A": {
+    "max_drawdown": 0.06802402854042022,
+    "nav_last": 100155.27616949515,
+    "total_return": 0.0015527616949515544,
+    "turnover_mean_daily": 0.03761766538834781,
+    "vs_C": {
+      "alpha_mean_daily": 0.000945194651753121,
+      "beta": 0.7020597240342739,
+      "bootstrap_blocks": 4,
+      "ci95_hi": 0.0026198231243331482,
+      "ci95_lo": -0.000696469312445469,
+      "days": 17,
+      "share_explained_by_beta": -3.4311777011822824,
+      "share_valid": false,
+      "valid": true
+    },
+    "vs_SP500": {
+      "days": 17,
+      "hi": 0.0025259485664143213,
+      "lo": -0.0014177046870906694,
+      "mean": 0.0004015229445444889
+    }
+  },
+  "C": {
+    "max_drawdown": 0.0933628534241729,
+    "nav_last": 98476.83549243229,
+    "total_return": -0.015231645075677092,
+    "turnover_mean_daily": 0.029382382323558796
+  },
+  "D": {
+    "max_drawdown": 0.06364288050618344,
+    "nav_last": 96241.60228300212,
+    "total_return": -0.037583977169978744,
+    "turnover_mean_daily": 0.15737666315185114,
+    "vs_C": {
+      "alpha_mean_daily": -0.0014340929146855082,
+      "beta": 0.4536259802953527,
+      "bootstrap_blocks": 4,
+      "ci95_hi": 0.0025118332070933726,
+      "ci95_lo": -0.005297670538320769,
+      "days": 17,
+      "share_explained_by_beta": null,
+      "share_valid": false,
+      "valid": true
+    }
+  },
+  "as_of": "2026-12-28",
+  "cost": {
+    "usd_per_day": {
+      "2026-11-23": 0.139654,
+      "2026-11-24": 0.30934775,
+      "2026-11-25": 0.30277325000000005,
+      "2026-11-27": 0.31814424999999996,
+      "2026-11-30": 0.33732475,
+      "2026-12-01": 0.32586024999999996,
+      "2026-12-02": 0.32102425,
+      "2026-12-03": 0.33563375,
+      "2026-12-04": 0.29881475,
+      "2026-12-07": 0.32559075,
+      "2026-12-08": 0.326054,
+      "2026-12-09": 0.3287295,
+      "2026-12-10": 0.31778525,
+      "2026-12-11": 0.321766,
+      "2026-12-14": 0.32928599999999997,
+      "2026-12-16": 0.31080650000000004
+    },
+    "usd_total": 4.948595
+  },
+  "cutoff_session": "2026-12-17",
+  "decision_days_published": [
+    "2026-11-23",
+    "2026-11-24",
+    "2026-11-25",
+    "2026-11-27",
+    "2026-11-30",
+    "2026-12-01",
+    "2026-12-02",
+    "2026-12-03",
+    "2026-12-04",
+    "2026-12-07",
+    "2026-12-08",
+    "2026-12-09",
+    "2026-12-10",
+    "2026-12-11",
+    "2026-12-14",
+    "2026-12-16"
+  ],
+  "first_session": "2026-11-24",
+  "interim": true,
+  "label": "interim \u2014 no verdict before the end",
+  "post_hoc": {
+    "beta_adjusted_alpha_vs_C": {
+      "A": {
+        "bootstrap_blocks": 4,
+        "ci95_hi": 0.0027838774332598964,
+        "ci95_lo": -0.00033123606723089224,
+        "days": 17,
+        "mean_daily": 0.0007114168185863134,
+        "valid": true
+      },
+      "D": {
+        "bootstrap_blocks": 4,
+        "ci95_hi": 0.0007493118399713805,
+        "ci95_lo": -0.00288081791266024,
+        "days": 17,
+        "mean_daily": -0.001862803447396046,
+        "valid": true
+      }
+    },
+    "definition": "docs/HONEST_ARENA_POSTHOC.md",
+    "label": "Post hoc, not part of the verdict"
+  },
+  "reliability": {
+    "answered": 152,
+    "failed_data_sources": {
+      "fred": 2,
+      "reddit": 160,
+      "yfinance": 1
+    },
+    "failed_days": {
+      "announce": false,
+      "days": 17,
+      "failed_days": 2,
+      "longest_streak": 1,
+      "single_ticker_failures": 0
+    },
+    "llm_gave_up": 21,
+    "llm_retries": 143,
+    "missing_decision_days": [
+      "2026-12-15"
+    ],
+    "more_than_5_failed_days": false,
+    "review": 0,
+    "review_over_10pct": false,
+    "review_share": 0.0,
+    "stopped_for_cost": false,
+    "voided_decision_days": []
+  },
+  "sessions": 17,
+  "trades_by_week": {
+    "A": {
+      "2026-W48": {
+        "buys": 9,
+        "costs_usd": 69.16811523084546,
+        "sells": 4,
+        "turnover": 0.34355970998751423
+      },
+      "2026-W49": {
+        "buys": 21,
+        "costs_usd": 23.337019985565334,
+        "sells": 16,
+        "turnover": 0.11359133820943598
+      },
+      "2026-W50": {
+        "buys": 22,
+        "costs_usd": 23.60273853225753,
+        "sells": 15,
+        "turnover": 0.11744193413369522
+      },
+      "2026-W51": {
+        "buys": 11,
+        "costs_usd": 12.753787253303972,
+        "sells": 13,
+        "turnover": 0.06490732927126719
+      }
+    },
+    "C": {
+      "2026-W48": {
+        "buys": 10,
+        "costs_usd": 99.90009990009993,
+        "sells": 0,
+        "turnover": 0.4995004995004995
+      },
+      "2026-W49": {
+        "buys": 0,
+        "costs_usd": 0.0,
+        "sells": 0,
+        "turnover": 0.0
+      },
+      "2026-W50": {
+        "buys": 0,
+        "costs_usd": 0.0,
+        "sells": 0,
+        "turnover": 0.0
+      },
+      "2026-W51": {
+        "buys": 0,
+        "costs_usd": 0.0,
+        "sells": 0,
+        "turnover": 0.0
+      }
+    },
+    "D": {
+      "2026-W48": {
+        "buys": 11,
+        "costs_usd": 93.15986336762548,
+        "sells": 3,
+        "turnover": 0.46363132007686325
+      },
+      "2026-W49": {
+        "buys": 19,
+        "costs_usd": 191.25329552502419,
+        "sells": 25,
+        "turnover": 0.9489335957075918
+      },
+      "2026-W50": {
+        "buys": 15,
+        "costs_usd": 146.18012225571826,
+        "sells": 20,
+        "turnover": 0.746949489137402
+      },
+      "2026-W51": {
+        "buys": 13,
+        "costs_usd": 99.27773553720243,
+        "sells": 9,
+        "turnover": 0.515888868659612
+      }
+    }
+  }
+}
